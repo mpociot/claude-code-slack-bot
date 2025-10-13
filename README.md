@@ -17,6 +17,8 @@ A Slack bot that integrates with Claude Code SDK to provide AI-powered coding as
 - A Slack workspace where you can install apps
 - Claude Code
 
+> **Windows Support**: This fork includes Windows support. The Claude Code SDK now works on Windows, but the package includes an outdated preinstall check. The `.npmrc` file in this repository bypasses this check to enable installation on Windows.
+
 ## Setup
 
 ### 1. Clone and Install

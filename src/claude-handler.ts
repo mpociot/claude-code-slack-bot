@@ -59,10 +59,12 @@ export class ClaudeHandler {
     
     // Add permission prompt server if we have Slack context
     if (slackContext) {
+      const path = require('path');
+      const permissionServerPath = path.join(__dirname, 'permission-mcp-server.ts');
       const permissionServer = {
         'permission-prompt': {
           command: 'npx',
-          args: ['tsx', '/Users/marcelpociot/Experiments/claude-code-slack/src/permission-mcp-server.ts'],
+          args: ['tsx', permissionServerPath],
           env: {
             SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN,
             SLACK_CONTEXT: JSON.stringify(slackContext)
@@ -80,19 +82,12 @@ export class ClaudeHandler {
     }
     
     if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
-      // Allow all MCP tools by default, plus permission prompt tool
-      const defaultMcpTools = this.mcpManager.getDefaultAllowedTools();
-      if (slackContext) {
-        defaultMcpTools.push('mcp__permission-prompt');
-      }
-      if (defaultMcpTools.length > 0) {
-        options.allowedTools = defaultMcpTools;
-      }
-      
+      // Don't set allowedTools to allow all MCP tools by default
+      // The SDK will automatically allow all tools from configured MCP servers
+
       this.logger.debug('Added MCP configuration to options', {
         serverCount: Object.keys(options.mcpServers).length,
         servers: Object.keys(options.mcpServers),
-        allowedTools: defaultMcpTools,
         hasSlackContext: !!slackContext,
       });
     }

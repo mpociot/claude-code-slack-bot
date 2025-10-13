@@ -1,230 +1,184 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Claude Code Slack Bot
 
-This is a TypeScript-based Slack bot that integrates with the Claude Code SDK to provide AI-powered coding assistance directly within Slack workspaces.
+A TypeScript-based Slack bot that integrates with the Claude Code SDK to provide AI-powered coding assistance directly within Slack workspaces.
 
-## Project Overview
+#CCSB-WINDOWS-SUPPORT Branch
 
-The bot allows users to interact with Claude Code through Slack, providing real-time coding assistance, file analysis, code reviews, and project management capabilities. It supports both direct messages and channel conversations, with sophisticated working directory management and task tracking.
+This branch has been forked on main (https://github.com/mpociot/claude-code-slack-bot) for the express and exclusive purpose of providing native Windows support to this tool.  Care should be taken to ensure that it can be merged back into main.  Code changes should be minimized and isolated as much as possible.  No architectural changes should be made to this branch.
 
-## Architecture
+### Windows Support
 
-### Core Components
+The Claude Code SDK now works correctly on Windows, but the package includes a preinstall script that still blocks Windows installations. To work around this:
+- `.npmrc` file added with `ignore-scripts=true` to skip the outdated platform check
+- No code changes required - the bot works natively on Windows once installed
+- This workaround can be removed once the upstream SDK updates its preinstall check 
 
-- **`src/index.ts`** - Application entry point and initialization
-- **`src/config.ts`** - Environment configuration and validation
-- **`src/slack-handler.ts`** - Main Slack event handling and message processing
-- **`src/claude-handler.ts`** - Claude Code SDK integration and session management
-- **`src/working-directory-manager.ts`** - Working directory configuration and resolution
-- **`src/file-handler.ts`** - File upload processing and content embedding
-- **`src/todo-manager.ts`** - Task list management and progress tracking
-- **`src/mcp-manager.ts`** - MCP server configuration and management
-- **`src/logger.ts`** - Structured logging utility
-- **`src/types.ts`** - TypeScript type definitions
+## Build and Development Commands
 
-### Key Features
-
-#### 1. Working Directory Management
-- **Base Directory Support**: Configure a base directory (e.g., `/Users/username/Code/`) to use short project names
-- **Channel Defaults**: Each channel gets a default working directory when the bot is first added
-- **Thread Overrides**: Individual threads can override the channel default by mentioning the bot
-- **Hierarchy**: Thread-specific > Channel default > DM-specific
-- **Smart Resolution**: Supports both relative paths (`cwd project-name`) and absolute paths
-
-#### 2. Real-Time Task Tracking
-- **Todo Lists**: Displays Claude's planning process as formatted task lists in Slack
-- **Progress Updates**: Updates task status in real-time as Claude works
-- **Priority Indicators**: Visual priority levels (🔴 High, 🟡 Medium, 🟢 Low)
-- **Status Reactions**: Emoji reactions on original messages show overall progress
-- **Live Updates**: Single message updates instead of spam
-
-#### 3. File Upload Support
-- **Multiple Formats**: Images (JPG, PNG, GIF, WebP), text files, code files, documents
-- **Content Embedding**: Text files are embedded directly in prompts
-- **Image Analysis**: Images are saved for Claude to analyze using the Read tool
-- **Size Limits**: 50MB file size limit with automatic cleanup
-- **Security**: Secure download using Slack bot token authentication
-
-#### 4. Advanced Message Handling
-- **Streaming Responses**: Real-time message updates as Claude generates responses
-- **Tool Formatting**: Rich formatting for file edits, bash commands, and other tool usage
-- **Status Indicators**: Clear visual feedback (🤔 Thinking, ⚙️ Working, ✅ Completed)
-- **Error Handling**: Graceful error recovery with informative messages
-- **Session Management**: Conversation context maintained across interactions
-
-#### 5. Channel Integration
-- **Auto-Setup**: Automatic welcome message when added to channels
-- **Mentions**: Responds to @mentions in channels
-- **Thread Support**: Maintains context within threaded conversations
-- **File Uploads**: Handles file uploads in any conversation context
-
-#### 6. MCP (Model Context Protocol) Integration
-- **External Tools**: Extends Claude's capabilities with external MCP servers
-- **Multiple Server Types**: Supports stdio, SSE, and HTTP MCP servers
-- **Auto-Configuration**: Loads servers from `mcp-servers.json` automatically
-- **Tool Management**: All MCP tools are allowed by default with `mcp__serverName__toolName` pattern
-- **Runtime Management**: Reload configuration without restarting the bot
-- **Popular Integrations**: Filesystem access, GitHub API, database connections, web search
-
-## Environment Configuration
-
-### Required Variables
-```env
-# Slack App Configuration
-SLACK_BOT_TOKEN=xoxb-your-bot-token
-SLACK_APP_TOKEN=xapp-your-app-token  
-SLACK_SIGNING_SECRET=your-signing-secret
-
-# Claude Code Configuration
-ANTHROPIC_API_KEY=your-anthropic-api-key
-```
-
-### Optional Variables
-```env
-# Working Directory Configuration
-BASE_DIRECTORY=/Users/username/Code/
-
-# Third-party API Providers
-CLAUDE_CODE_USE_BEDROCK=1
-CLAUDE_CODE_USE_VERTEX=1
-
-# Development
-DEBUG=true
-```
-
-## Slack App Configuration
-
-### Required Permissions
-- `app_mentions:read` - Read mentions
-- `channels:history` - Read channel messages
-- `chat:write` - Send messages
-- `chat:write.public` - Write to public channels
-- `im:history` - Read direct messages
-- `im:read` - Basic DM info
-- `im:write` - Send direct messages
-- `users:read` - Read user information
-- `reactions:read` - Read message reactions
-- `reactions:write` - Add/remove reactions
-
-### Required Events
-- `app_mention` - When the bot is mentioned
-- `message.im` - Direct messages
-- `member_joined_channel` - When bot is added to channels
-
-### Socket Mode
-The bot uses Socket Mode for real-time event handling, requiring an app-level token with `connections:write` scope.
-
-## Usage Patterns
-
-### Channel Setup
-```
-1. Add bot to channel
-2. Bot sends welcome message asking for working directory
-3. Set default: `cwd project-name` or `cwd /absolute/path`
-4. Start using: `@ClaudeBot help me with authentication`
-```
-
-### Thread Overrides
-```
-@ClaudeBot cwd different-project
-@ClaudeBot now help me with this other codebase
-```
-
-### File Analysis
-```
-[Upload image/code file]
-Analyze this screenshot and suggest improvements
-```
-
-### Task Tracking
-Users see real-time task lists as Claude plans and executes work:
-```
-📋 Task List
-
-🔄 In Progress:
-🔴 Analyze authentication system
-
-⏳ Pending:  
-🟡 Implement OAuth flow
-🟢 Add error handling
-
-Progress: 1/3 tasks completed (33%)
-```
-
-### MCP Server Management
-```
-# View configured MCP servers
-User: mcp
-Bot: 🔧 MCP Servers Configured:
-     • filesystem (stdio)
-     • github (stdio)  
-     • postgres (stdio)
-
-# Reload MCP configuration
-User: mcp reload
-Bot: ✅ MCP configuration reloaded successfully.
-
-# Use MCP tools automatically
-User: @ClaudeBot list all TODO comments in the project
-Bot: [Uses mcp__filesystem tools to search files]
-```
-
-## Development
-
-### Build and Run
 ```bash
+# Install dependencies
 npm install
+
+# Development mode (with hot reload using tsx watch)
+npm run dev
+
+# Build TypeScript to JavaScript (output to ./dist)
 npm run build
-npm run dev     # Development with hot reload
-npm run prod    # Production mode
+
+# Run compiled production build
+npm run prod
+
+# Direct run with tsx (no compilation)
+npm start
 ```
 
-### Project Structure
-```
-src/
-├── index.ts                      # Entry point
-├── config.ts                     # Configuration
-├── slack-handler.ts              # Slack event handling
-├── claude-handler.ts             # Claude Code SDK integration
-├── working-directory-manager.ts  # Directory management
-├── file-handler.ts               # File processing
-├── todo-manager.ts               # Task tracking
-├── mcp-manager.ts                # MCP server management
-├── logger.ts                     # Logging utility
-└── types.ts                      # Type definitions
+## High-Level Architecture
 
-# Configuration files
-mcp-servers.json                  # MCP server configuration
-mcp-servers.example.json          # Example MCP configuration
-```
+### Core Data Flow
 
-### Key Design Decisions
+1. **Slack Event → SlackHandler → ClaudeHandler → Claude Code SDK**
+   - Slack events (messages, mentions, file uploads) are received via Socket Mode
+   - SlackHandler processes events, manages working directories, and formats responses
+   - ClaudeHandler manages sessions and interfaces with the Claude Code SDK
+   - SDK responses are streamed back and formatted for Slack
 
-1. **Append-Only Messages**: Instead of editing a single message, each response is a separate message for better conversation flow
-2. **Session-Based Context**: Each conversation maintains its own Claude Code session for continuity
-3. **Smart File Handling**: Text content embedded in prompts, images passed as file paths for Claude to read
-4. **Hierarchical Working Directories**: Channel defaults with thread overrides for flexibility
-5. **Real-Time Feedback**: Status reactions and live task updates for transparency
+2. **Session Management**
+   - Each conversation has a unique session key: `${userId}-${channelId}-${threadTs || 'direct'}`
+   - Sessions persist across messages within the same thread/DM
+   - Inactive sessions are cleaned up every 5 minutes (default 30 min max age)
+   - Session IDs from Claude SDK are stored for resuming conversations
 
-### Error Handling
-- Graceful degradation when Slack API calls fail
-- Automatic retry for transient errors
-- Comprehensive logging for debugging
-- User-friendly error messages
-- Automatic cleanup of temporary files
+3. **Working Directory Resolution Hierarchy**
+   - Thread-specific directory (if set) → Channel default (if set) → DM-specific (if set)
+   - Base directory (from `BASE_DIRECTORY` env var) enables relative paths
+   - Resolution order: absolute paths → base-relative paths → cwd-relative paths
+   - Working directories are required before Claude can process requests
 
-### Security Considerations
-- Environment variables for sensitive configuration
-- Secure file download with proper authentication
-- Temporary file cleanup after processing
-- No storage of user data beyond session duration
-- Validation of file types and sizes
+### Key Architectural Patterns
 
-## Future Enhancements
+#### Message Processing Pipeline (slack-handler.ts:52-400)
 
-Potential areas for expansion:
-- Persistent working directory storage (database)
-- Advanced file format support (PDFs, Office docs)
-- Integration with version control systems
-- Custom slash commands
-- Team-specific bot configurations
-- Analytics and usage tracking
+1. **File Processing**: Downloads and processes uploaded files (images saved to temp, text embedded)
+2. **Command Parsing**: Checks for special commands (cwd, mcp, get directory)
+3. **Working Directory Validation**: Ensures working directory is set before processing
+4. **Session Management**: Gets or creates session for the conversation
+5. **Streaming Response**: Streams Claude SDK responses with real-time updates
+6. **Tool Formatting**: Formats tool uses (Edit, Write, Read, Bash) for Slack display
+7. **Todo Management**: Updates task lists in-place using message updates
+8. **Status Reactions**: Updates emoji reactions on original message to show progress
+9. **Cleanup**: Removes temporary files and schedules session cleanup
+
+#### Tool Use Formatting
+
+Tool uses are detected in `assistant` messages and formatted for Slack:
+- **Edit/MultiEdit**: Shows diff-style formatting with old/new strings
+- **Write**: Shows file path and content preview (truncated to 300 chars)
+- **Read**: Shows simple "Reading file" message
+- **Bash**: Shows command in code block
+- **TodoWrite**: Special handling - updates a single persistent message instead of creating new messages
+
+#### Todo List Management
+
+- Todos are tracked per session ID (not per session key)
+- TodoManager detects "significant changes" before updating (status changes, count changes)
+- Single todo message per session, updated in-place to avoid spam
+- Progress shown with emoji reactions on original user message (🤔→⚙️→🔄→✅)
+- Todo messages cleaned up 5 minutes after session ends
+
+#### MCP Server Integration
+
+- Configuration loaded from `mcp-servers.json` at startup
+- Supports stdio, SSE, and HTTP server types
+- All MCP tools allowed by default with pattern: `mcp__serverName__toolName`
+- Can reload configuration at runtime with "mcp reload" command
+- Special permission prompt MCP server for Slack-based approval workflow
+
+#### Permission Prompt MCP Server (permission-mcp-server.ts)
+
+- Dynamically added to Claude SDK options when Slack context is available
+- Provides `mcp__permission-prompt__permission_prompt` tool
+- Creates interactive Slack message with Approve/Deny buttons
+- Uses promise-based approval flow with 5-minute timeout
+- Button clicks handled in slack-handler.ts:753-778
+
+### Critical Implementation Details
+
+#### Working Directory Manager (working-directory-manager.ts)
+
+- Uses Map to store configs with composite keys
+- Key format: `${channelId}-${threadTs}` for threads, `${channelId}-${userId}` for DMs, `${channelId}` for channels
+- `resolveDirectory()` checks absolute → base-relative → cwd-relative in order
+- Validates directories exist and are actually directories before setting
+
+#### File Handler (file-handler.ts)
+
+- Downloads files using Slack's private download URLs with bot token auth
+- Saves to temp directory: `os.tmpdir()/slack-file-${timestamp}-${filename}`
+- Text files embedded in prompt (truncated to 10KB), images passed as file paths
+- 50MB file size limit enforced
+- Cleanup must be called explicitly after processing
+
+#### Claude Handler Integration (claude-handler.ts:35-131)
+
+Key SDK options passed to `query()`:
+- `outputFormat: 'stream-json'` - enables streaming responses
+- `permissionMode: 'default'` or `'bypassPermissions'` - based on Slack context
+- `cwd: workingDirectory` - sets working directory for file operations
+- `mcpServers: { ...config, ...permissionServer }` - combines MCP servers with permission prompt
+- `allowedTools: [...defaultMcpTools, 'mcp__permission-prompt']` - allows all MCP tools
+- `resume: sessionId` - resumes existing session or starts new one
+
+#### Session vs SessionKey Distinction
+
+- **SessionKey**: Client-side identifier (`userId-channelId-threadTs`) for tracking conversations
+- **SessionId**: Claude SDK identifier (UUID) for resuming conversations
+- SessionKey maps to ConversationSession which contains sessionId
+- Must use sessionId from SDK for resume, not sessionKey
+
+### Environment Variables
+
+Required:
+- `SLACK_BOT_TOKEN` - Bot user OAuth token (xoxb-)
+- `SLACK_APP_TOKEN` - App-level token for Socket Mode (xapp-)
+- `SLACK_SIGNING_SECRET` - For request verification
+
+Optional:
+- `ANTHROPIC_API_KEY` - If not using Bedrock/Vertex
+- `CLAUDE_CODE_USE_BEDROCK=1` - Use AWS Bedrock
+- `CLAUDE_CODE_USE_VERTEX=1` - Use Google Vertex AI
+- `BASE_DIRECTORY` - Base directory for relative path resolution
+- `DEBUG=true` - Enable debug logging
+
+### Slack Event Handlers (slack-handler.ts:715-785)
+
+1. **message**: Direct messages (subtype undefined)
+2. **app_mention**: Channel mentions (strips @mention from text)
+3. **message (file_share)**: File uploads in threads
+4. **member_joined_channel**: Bot added to channel (sends welcome message)
+5. **approve_tool/deny_tool**: Button clicks for permission prompts
+
+### Message Formatting
+
+- Append-only message strategy (each response is a new message)
+- Status message (`🤔 Thinking...` → `⚙️ Working...` → `✅ Task completed`) updated in-place
+- Markdown conversion: ``` code blocks preserved, `inline code` preserved, **bold** → *bold*, __underline__ → _italic_
+- Tool uses formatted with emoji prefixes (📝 Edit, 📄 Write, 👁️ Read, 🖥️ Bash, 🔧 Generic)
+
+### TypeScript Configuration
+
+- Target: ES2020, Module: CommonJS
+- Strict mode enabled
+- Output to ./dist, source in ./src
+- Source maps enabled for debugging
+- JSON modules resolved for mcp-servers.json import
+
+## Testing and Debugging
+
+- Use `DEBUG=true` to enable detailed logging
+- Check logs for session management, MCP server loading, and message processing
+- Slack event logs show incoming events with truncated message content
+- Claude SDK logs show options passed, session IDs, and streaming messages
