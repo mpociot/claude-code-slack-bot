@@ -261,7 +261,13 @@ class PermissionMCPServer {
 export const permissionServer = new PermissionMCPServer();
 
 // Run if this file is executed directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Check if we're the main module being executed
+const isMainModule = process.argv[1]?.includes('permission-mcp-server');
+if (isMainModule) {
+  logger.debug('Starting Permission MCP server', {
+    argv: process.argv,
+    cwd: process.cwd()
+  });
   permissionServer.run().catch((error) => {
     logger.error('Permission MCP server error:', error);
     process.exit(1);
