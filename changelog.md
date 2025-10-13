@@ -1,22 +1,47 @@
+## NOTE:  This entire session and all changes to this branch were done by Claude Code.
+
 # Changelog - Windows Support Session
 
 ## Session Date: 2025-10-13
 
 ### Overview
-This session focused on debugging and fixing Windows compatibility issues for the Claude Code Slack Bot, which was experiencing "exit code 1" errors when running on Windows.
+This session focused on debugging and fixing Windows compatibility issues for the Claude Code Slack Bot.  The install script was hard coded to not install on Windows.  Once that was changed, several bugs were fixed.
 
 ---
 
 ## Issues Identified and Fixed
 
-### 1. Missing Anthropic API Key
-**Problem:** The `.env` file contained a placeholder value `your-anthropic-api-key` instead of a real API key.
+ ### 2.  Original Windows Installation Workaround
 
-**Solution:** Updated `.env` with actual Anthropic API key.
+**Problem:**  The @anthropic-ai/claude-code npm package includes a preinstall script that explicitly blocks installation on
+  Windows, even though the SDK itself now supports Windows.
 
-**Impact:** This was preventing the Claude Code SDK from authenticating with Anthropic's API.
+**Solution:**  Created a .npmrc file with a single configuration:
 
----
+  ignore-scripts=true
+
+  **What This Does:**
+  - Tells npm to skip all preinstall/postinstall scripts during npm install
+  - Bypasses the outdated Windows platform check in the Claude Code SDK package
+  - Allows the package to install successfully on Windows
+
+  **Why This Works:**
+  - The Claude Code SDK's actual code works fine on Windows
+  - Only the preinstall check script is outdated and blocks Windows
+  - By skipping the preinstall script, we can install and use the SDK normally
+
+  **Trade-offs:**
+  - This skips ALL npm scripts (not just Claude Code's), so if other packages rely on install scripts, those will
+  also be skipped
+  - This is a temporary workaround until the upstream Claude Code SDK updates its platform check
+
+  **Location:**
+  - File added: .npmrc (in project root)
+  - Documented in: CLAUDE.md under "Windows Support" section
+
+  This was the only installation change needed - no code modifications required, just a configuration file to bypass
+   an overly restrictive platform check.
+
 
 ### 2. Hardcoded macOS Path in Permission MCP Server
 **File:** `src/claude-handler.ts` (Line 65)
