@@ -11,7 +11,7 @@ This session focused on debugging and fixing Windows compatibility issues for th
 
 ## Issues Identified and Fixed
 
- ### 2.  Original Windows Installation Workaround
+ ### 1.  Original Windows Installation Workaround
 
 **Problem:**  The @anthropic-ai/claude-code npm package includes a preinstall script that explicitly blocks installation on
   Windows, even though the SDK itself now supports Windows.
