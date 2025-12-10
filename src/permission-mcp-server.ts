@@ -8,9 +8,12 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { WebClient } from '@slack/web-api';
 import { StderrLogger } from './stderr-logger.js';
-import { sharedStore, PendingApproval, PermissionResponse } from './shared-store.js';
+import { getIPCStore, PendingApproval, PermissionResponse } from './ipc-store.js';
 
 const logger = new StderrLogger('PermissionMCP');
+
+// Get IPC store for child process
+const ipcStore = getIPCStore(false);
 
 interface PermissionRequest {
   tool_name: string;
@@ -166,9 +169,9 @@ class PermissionMCPServer {
         expires_at: Date.now() + (5 * 60 * 1000) // 5 minutes
       };
       
-      await sharedStore.storePendingApproval(approvalId, pendingApproval);
+      await ipcStore.storePendingApproval(approvalId, pendingApproval);
       
-      // Wait for user response
+      // Wait for user response (via IPC)
       const response = await this.waitForApproval(approvalId);
       
       // Update the message to show the result
@@ -227,16 +230,16 @@ class PermissionMCPServer {
   }
 
   private async waitForApproval(approvalId: string): Promise<PermissionResponse> {
-    logger.debug('Waiting for approval using shared store', { approvalId });
+    logger.debug('Waiting for approval using IPC', { approvalId });
     
-    // Use shared store to wait for response
-    return await sharedStore.waitForPermissionResponse(approvalId, 5 * 60 * 1000);
+    // Use IPC store to wait for response (instant, no polling)
+    return await ipcStore.waitForPermissionResponse(approvalId, 5 * 60 * 1000);
   }
 
   // Method to be called by Slack handler when button is clicked
-  // Note: This method is no longer used directly, but kept for backwards compatibility
+  // Note: This method is no longer used directly with IPC, but kept for API compatibility
   public async resolveApproval(approvalId: string, approved: boolean, updatedInput?: any) {
-    logger.debug('Resolving approval via shared store', { 
+    logger.debug('Resolving approval via IPC', { 
       approvalId, 
       approved
     });
@@ -247,22 +250,22 @@ class PermissionMCPServer {
       message: approved ? 'Approved by user' : 'Denied by user'
     };
     
-    await sharedStore.storePermissionResponse(approvalId, response);
+    await ipcStore.storePermissionResponse(approvalId, response);
     
-    logger.info('Permission resolved via shared store', { 
+    logger.info('Permission resolved via IPC', { 
       approvalId, 
       behavior: response.behavior
     });
   }
 
   // Method to get pending approval count for debugging
-  public async getPendingApprovalCount(): Promise<number> {
-    return await sharedStore.getPendingCount();
+  public getPendingApprovalCount(): number {
+    return ipcStore.getPendingCount();
   }
 
   // Method to clear expired approvals manually
-  public async clearExpiredApprovals(): Promise<number> {
-    return await sharedStore.cleanupExpired();
+  public clearExpiredApprovals(): number {
+    return ipcStore.cleanupExpired();
   }
 
   async run() {

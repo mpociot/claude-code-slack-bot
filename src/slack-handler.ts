@@ -6,8 +6,11 @@ import { WorkingDirectoryManager } from './working-directory-manager';
 import { FileHandler, ProcessedFile } from './file-handler';
 import { TodoManager, Todo } from './todo-manager';
 import { McpManager } from './mcp-manager';
-import { sharedStore, PermissionResponse } from './shared-store';
+import { getIPCStore, PermissionResponse } from './ipc-store';
 import { config } from './config';
+
+// Get IPC store for parent process
+const ipcStore = getIPCStore(true);
 
 interface MessageEvent {
   user: string;
@@ -769,12 +772,12 @@ export class SlackHandler {
           triggerId 
         });
         
-        // Resolve the approval via shared store
+        // Resolve the approval via IPC
         const response: PermissionResponse = {
           behavior: 'allow',
           message: 'Approved by user'
         };
-        await sharedStore.storePermissionResponse(approvalId, response);
+        await ipcStore.storePermissionResponse(approvalId, response);
         
         // Provide immediate feedback
         await respond({
@@ -810,12 +813,12 @@ export class SlackHandler {
           triggerId 
         });
         
-        // Resolve the denial via shared store
+        // Resolve the denial via IPC
         const response: PermissionResponse = {
           behavior: 'deny',
           message: 'Denied by user'
         };
-        await sharedStore.storePermissionResponse(approvalId, response);
+        await ipcStore.storePermissionResponse(approvalId, response);
         
         // Provide immediate feedback
         await respond({

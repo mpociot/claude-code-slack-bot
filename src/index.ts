@@ -51,6 +51,9 @@ async function start() {
     const claudeHandler = new ClaudeHandler(mcpManager);
     const slackHandler = new SlackHandler(app, claudeHandler, mcpManager);
 
+    // Start permission MCP server with IPC
+    claudeHandler.startPermissionMcpServer();
+
     // Setup event handlers
     slackHandler.setupEventHandlers();
 
@@ -61,6 +64,10 @@ async function start() {
     // Handle graceful shutdown
     const cleanup = () => {
       logger.info('Shutting down gracefully...');
+      
+      // Stop permission MCP server
+      claudeHandler.stopPermissionMcpServer();
+      
       const githubAuth = getGitHubAppAuth();
       if (githubAuth) {
         githubAuth.stopAutoRefresh();

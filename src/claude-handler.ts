@@ -2,16 +2,22 @@ import { query, type SDKMessage } from '@anthropic-ai/claude-code';
 import { ConversationSession } from './types';
 import { Logger } from './logger';
 import { McpManager, McpServerConfig } from './mcp-manager';
+import { getIPCStore } from './ipc-store';
+import { fork, ChildProcess } from 'child_process';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Get IPC store for parent process
+const ipcStore = getIPCStore(true);
+
 export class ClaudeHandler {
   private sessions: Map<string, ConversationSession> = new Map();
   private logger = new Logger('ClaudeHandler');
   private mcpManager: McpManager;
+  private permissionMcpProcess: ChildProcess | null = null;
 
   constructor(mcpManager: McpManager) {
     this.mcpManager = mcpManager;
@@ -156,5 +162,69 @@ export class ClaudeHandler {
     if (cleaned > 0) {
       this.logger.info(`Cleaned up ${cleaned} inactive sessions`);
     }
+  }
+
+  /**
+   * Start permission MCP server as a child process with IPC
+   * This replaces the filesystem-based approach with native IPC
+   */
+  startPermissionMcpServer(): void {
+    if (this.permissionMcpProcess) {
+      this.logger.debug('Permission MCP server already running');
+      return;
+    }
+
+    try {
+      const serverPath = path.join(__dirname, 'permission-mcp-server.ts');
+      
+      // Fork the permission server with IPC enabled
+      this.permissionMcpProcess = fork(serverPath, [], {
+        stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+        env: {
+          ...process.env,
+          NODE_OPTIONS: '--loader tsx'
+        }
+      });
+
+      // Register child process with IPC store
+      ipcStore.setChildProcess(this.permissionMcpProcess);
+
+      this.logger.info('Permission MCP server started as child process with IPC', {
+        pid: this.permissionMcpProcess.pid
+      });
+
+      // Handle child process events
+      this.permissionMcpProcess.on('error', (error) => {
+        this.logger.error('Permission MCP server error', error);
+      });
+
+      this.permissionMcpProcess.on('exit', (code, signal) => {
+        this.logger.info('Permission MCP server exited', { code, signal });
+        this.permissionMcpProcess = null;
+      });
+
+    } catch (error) {
+      this.logger.error('Failed to start permission MCP server', error);
+      this.permissionMcpProcess = null;
+    }
+  }
+
+  /**
+   * Stop the permission MCP server
+   */
+  stopPermissionMcpServer(): void {
+    if (this.permissionMcpProcess) {
+      this.logger.info('Stopping permission MCP server');
+      this.permissionMcpProcess.kill();
+      this.permissionMcpProcess = null;
+      ipcStore.cleanup();
+    }
+  }
+
+  /**
+   * Get permission MCP server status
+   */
+  isPermissionMcpServerRunning(): boolean {
+    return this.permissionMcpProcess !== null && !this.permissionMcpProcess.killed;
   }
 }
