@@ -1,7 +1,9 @@
 import { query, type SDKMessage } from '@anthropic-ai/claude-code';
 import { ConversationSession } from './types';
 import { Logger } from './logger';
-import { McpManager, McpServerConfig } from './mcp-manager';
+import { McpManager } from './mcp-manager';
+import { config } from './config';
+import { requestSlackApproval } from './permission-mcp-server';
 
 export class ClaudeHandler {
   private sessions: Map<string, ConversationSession> = new Map();
@@ -37,63 +39,62 @@ export class ClaudeHandler {
     session?: ConversationSession,
     abortController?: AbortController,
     workingDirectory?: string,
-    slackContext?: { channel: string; threadTs?: string; user: string }
+    slackContext?: { channel: string; threadTs?: string; user: string },
+    planMode?: boolean
   ): AsyncGenerator<SDKMessage, void, unknown> {
     const options: any = {
-      outputFormat: 'stream-json',
-      permissionMode: slackContext ? 'default' : 'bypassPermissions',
+      model: process.env.CLAUDE_CODE_MODEL || undefined,
+      pathToClaudeCodeExecutable: process.env.CLAUDE_CODE_EXECUTABLE || undefined,
     };
 
-    // Add permission prompt tool if we have Slack context
-    if (slackContext) {
-      options.permissionPromptToolName = 'mcp__permission-prompt__permission_prompt';
-      this.logger.debug('Added permission prompt tool for Slack integration', slackContext);
+    // Use canUseTool callback instead of permissionMode + permissionPromptToolName.
+    // This avoids the "MCP tool not found" error that bypassPermissions + permissionPromptToolName causes.
+    if (slackContext && planMode) {
+      // Plan mode: ask user via Slack buttons for each tool use
+      options.canUseTool = async (toolName: string, input: Record<string, unknown>) => {
+        this.logger.info('Permission requested for tool', { toolName });
+        const result = await requestSlackApproval(slackContext, toolName, input);
+        if (result.behavior === 'allow') {
+          return { behavior: 'allow' as const, updatedInput: result.updatedInput || input };
+        }
+        return { behavior: 'deny' as const };
+      };
+    } else {
+      // Normal mode: auto-approve everything (equivalent to bypassPermissions)
+      options.canUseTool = async (_toolName: string, input: Record<string, unknown>) => {
+        return { behavior: 'allow' as const, updatedInput: input };
+      };
+    }
+
+    // settingSources → CLI reads ~/.claude/settings.json → enabledPlugins → plugin loading
+    if (config.settingSources.length > 0) {
+      options.settingSources = config.settingSources;
+      this.logger.debug('Setting sources', { sources: config.settingSources });
+    }
+
+    // appendSystemPrompt: append text to the default Claude Code system prompt
+    if (config.systemPromptAppend) {
+      options.appendSystemPrompt = config.systemPromptAppend;
     }
 
     if (workingDirectory) {
       options.cwd = workingDirectory;
     }
 
-    // Add MCP server configuration if available
+    // Add MCP server configuration if available (user-configured servers only)
     const mcpServers = this.mcpManager.getServerConfiguration();
-    
-    // Add permission prompt server if we have Slack context
-    if (slackContext) {
-      const permissionServer = {
-        'permission-prompt': {
-          command: 'npx',
-          args: ['tsx', '/Users/marcelpociot/Experiments/claude-code-slack/src/permission-mcp-server.ts'],
-          env: {
-            SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN,
-            SLACK_CONTEXT: JSON.stringify(slackContext)
-          }
-        }
-      };
-      
-      if (mcpServers) {
-        options.mcpServers = { ...mcpServers, ...permissionServer };
-      } else {
-        options.mcpServers = permissionServer;
-      }
-    } else if (mcpServers && Object.keys(mcpServers).length > 0) {
+    if (mcpServers && Object.keys(mcpServers).length > 0) {
       options.mcpServers = mcpServers;
-    }
-    
-    if (options.mcpServers && Object.keys(options.mcpServers).length > 0) {
-      // Allow all MCP tools by default, plus permission prompt tool
+
       const defaultMcpTools = this.mcpManager.getDefaultAllowedTools();
-      if (slackContext) {
-        defaultMcpTools.push('mcp__permission-prompt');
-      }
       if (defaultMcpTools.length > 0) {
         options.allowedTools = defaultMcpTools;
       }
-      
+
       this.logger.debug('Added MCP configuration to options', {
-        serverCount: Object.keys(options.mcpServers).length,
-        servers: Object.keys(options.mcpServers),
+        serverCount: Object.keys(mcpServers).length,
+        servers: Object.keys(mcpServers),
         allowedTools: defaultMcpTools,
-        hasSlackContext: !!slackContext,
       });
     }
 
@@ -104,18 +105,31 @@ export class ClaudeHandler {
       this.logger.debug('Starting new Claude conversation');
     }
 
-    this.logger.debug('Claude query options', options);
+    options.abortController = abortController || new AbortController();
+
+    // Capture CLI stderr for debugging
+    options.stderr = (data: string) => {
+      this.logger.debug('Claude CLI stderr', { data: data.substring(0, 500) });
+    };
+
+    this.logger.debug('Claude query options (keys)', {
+      keys: Object.keys(options),
+      hasCanUseTool: !!options.canUseTool,
+      hasMcpServers: !!options.mcpServers,
+      settingSources: options.settingSources,
+      cwd: options.cwd,
+      planMode,
+    });
 
     try {
       for await (const message of query({
         prompt,
-        abortController: abortController || new AbortController(),
         options,
       })) {
         if (message.type === 'system' && message.subtype === 'init') {
           if (session) {
             session.sessionId = message.session_id;
-            this.logger.info('Session initialized', { 
+            this.logger.info('Session initialized', {
               sessionId: message.session_id,
               model: (message as any).model,
               tools: (message as any).tools?.length || 0,

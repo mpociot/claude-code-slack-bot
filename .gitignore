@@ -4,8 +4,7 @@ node_modules/
 
 # Environment variables
 .env
-.env.local
-.env.*.local
+.env.*
 
 mcp-servers.json
 

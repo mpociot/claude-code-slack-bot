@@ -121,6 +121,15 @@ export class WorkingDirectoryManager {
       return channelConfig.directory;
     }
 
+    // Fall back to BASE_DIRECTORY from .env if configured and exists
+    if (config.baseDirectory && fs.existsSync(config.baseDirectory)) {
+      this.logger.debug('Using BASE_DIRECTORY as default working directory', {
+        directory: config.baseDirectory,
+        channelId,
+      });
+      return config.baseDirectory;
+    }
+
     this.logger.debug('No working directory configured', { channelId, threadTs });
     return undefined;
   }
