@@ -1,21 +1,25 @@
 # Claude Code Slack Bot
 
-A Slack bot that integrates with Claude Code SDK to provide AI-powered coding assistance directly in your Slack workspace.
+A Slack bot that integrates with the [Claude Code SDK](https://docs.anthropic.com/en/docs/claude-code/sdk) to provide AI-powered coding assistance directly in your Slack workspace.
 
 ## Features
 
-- 🤖 Direct message support - chat with the bot privately
-- 💬 Thread support - maintains conversation context within threads
-- 🔄 Streaming responses - see Claude's responses as they're generated
-- 📝 Markdown formatting - code blocks and formatting are preserved
-- 🔧 Session management - maintains conversation context across messages
-- ⚡ Real-time updates - messages update as Claude thinks
+- Direct message and channel support
+- Thread-based conversation context
+- Streaming responses with real-time updates
+- File and image upload analysis
+- Working directory management per channel/thread
+- MCP server integration
+- Claude Code settings and plugin support
+- Tool approval mode via Slack buttons
+- Configurable slash commands
+- Multiple bot instances from a single codebase
 
 ## Prerequisites
 
-- Node.js 18+ installed
+- Node.js 18+
 - A Slack workspace where you can install apps
-- Claude Code
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed
 
 ## Setup
 
@@ -23,7 +27,7 @@ A Slack bot that integrates with Claude Code SDK to provide AI-powered coding as
 
 ```bash
 git clone <your-repo>
-cd claude-code-slack
+cd claude-code-slack-bot
 npm install
 ```
 
@@ -43,12 +47,10 @@ npm install
 
 ### 3. Configure Slack App
 
-After creating the app (either method), you need to:
-
 #### Generate Tokens
 1. Go to "OAuth & Permissions" and install the app to your workspace
 2. Copy the "Bot User OAuth Token" (starts with `xoxb-`)
-3. Go to "Basic Information" → "App-Level Tokens"
+3. Go to "Basic Information" > "App-Level Tokens"
 4. Generate a token with `connections:write` scope
 5. Copy the token (starts with `xapp-`)
 
@@ -58,25 +60,15 @@ After creating the app (either method), you need to:
 
 ### 4. Configure Environment
 
-Copy `.env.example` to `.env` and fill in your credentials:
-
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env`:
+Edit `.env` with your credentials:
 ```env
-# Slack App Configuration
 SLACK_BOT_TOKEN=xoxb-your-bot-token
 SLACK_APP_TOKEN=xapp-your-app-token
 SLACK_SIGNING_SECRET=your-signing-secret
-
-# Claude Code Configuration
-# This is only needed if you don't use a Claude subscription
-
-# ANTHROPIC_API_KEY=your-anthropic-api-key
-# CLAUDE_CODE_USE_BEDROCK=1
-# CLAUDE_CODE_USE_VERTEX=1
 ```
 
 ### 5. Run the Bot
@@ -92,201 +84,174 @@ npm run prod
 
 ## Usage
 
-### Setting Working Directory
+### Working Directory
 
-Before using Claude Code, you must set a working directory. This tells Claude where your project files are located.
+Set a working directory to tell Claude where your project files are:
 
-#### Set working directory:
-
-**Relative paths** (if BASE_DIRECTORY is configured):
-```
-cwd project-name
-```
-
-**Absolute paths**:
 ```
 cwd /path/to/your/project
 ```
-or
+
+If `BASE_DIRECTORY` is configured, you can use relative paths:
+
 ```
-set directory /path/to/your/project
+cwd my-project
 ```
 
-#### Check current working directory:
-```
-cwd
-```
-or
-```
-get directory
-```
+Check the current directory with `cwd` or `get directory`.
 
-### Working Directory Scope
+**Scope:** Working directories can be set per DM, per channel, or per thread. Threads override the channel default.
 
-- **Direct Messages**: Working directory is set for the entire conversation
-- **Channels**: Working directory is set for the entire channel (prompted when bot joins)
-- **Threads**: Can override the channel/DM directory for a specific thread by mentioning the bot
+### Messaging
 
-### Base Directory Configuration
+- **Direct Messages**: Send a message directly to the bot
+- **Channels**: Mention the bot (`@ClaudeBot help me with this code`)
+- **Threads**: Reply in a thread to maintain conversation context
 
-You can configure a base directory in your `.env` file to use relative paths:
-
-```env
-BASE_DIRECTORY=/Users/username/Code/
-```
-
-With this set, you can use:
-- `cwd herd-website` → resolves to `/Users/username/Code/herd-website`
-- `cwd /absolute/path` → uses absolute path directly
-
-### Direct Messages
-Simply send a direct message to the bot with your request:
-```
-@ClaudeBot Can you help me write a Python function to calculate fibonacci numbers?
-```
-
-### In Channels
-When you first add the bot to a channel, it will ask for a default working directory for that channel.
-
-Mention the bot in any channel where it's been added:
-```
-@ClaudeBot Please review this code and suggest improvements
-```
-
-### Thread-Specific Working Directories
-You can override the channel's default working directory for a specific thread:
-```
-@ClaudeBot cwd different-project
-@ClaudeBot Now help me with this specific project
-```
-
-### Threads
-Reply in a thread to maintain conversation context. The bot will remember previous messages in the thread.
+When the bot is added to a channel, it will prompt for a default working directory.
 
 ### File Uploads
-You can upload files and images directly to any conversation:
 
-#### Supported File Types:
-- **Images**: JPG, PNG, GIF, WebP, SVG
-- **Text Files**: TXT, MD, JSON, JS, TS, PY, Java, etc.
-- **Documents**: PDF, DOCX (limited support)
-- **Code Files**: Most programming languages
+Upload files (images, code, text, PDFs) to any conversation. Claude will analyze the content and respond accordingly. Files are temporarily downloaded and cleaned up after processing.
 
-#### Usage:
-1. Upload a file by dragging and dropping or using the attachment button
-2. Add optional text to describe what you want Claude to do with the file
-3. Claude will analyze the file content and provide assistance
+### MCP Servers
 
-**Note**: Files are temporarily downloaded for processing and automatically cleaned up after analysis.
+Extend Claude's capabilities with [MCP servers](https://modelcontextprotocol.io/):
 
-### MCP (Model Context Protocol) Servers
-
-The bot supports MCP servers to extend Claude's capabilities with additional tools and resources.
-
-#### Setup MCP Servers
-
-1. **Create MCP configuration file:**
-   ```bash
-   cp mcp-servers.example.json mcp-servers.json
-   ```
-
-2. **Configure your servers** in `mcp-servers.json`:
-   ```json
-   {
-     "mcpServers": {
-       "filesystem": {
-         "command": "npx",
-         "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/files"]
-       },
-       "github": {
-         "command": "npx", 
-         "args": ["-y", "@modelcontextprotocol/server-github"],
-         "env": {
-           "GITHUB_TOKEN": "your-token"
-         }
-       }
-     }
-   }
-   ```
-
-#### MCP Commands
-
-- **View configured servers**: `mcp` or `servers`
-- **Reload configuration**: `mcp reload`
-
-#### Available MCP Servers
-
-- **Filesystem**: File system access (`@modelcontextprotocol/server-filesystem`)
-- **GitHub**: GitHub API integration (`@modelcontextprotocol/server-github`)
-- **PostgreSQL**: Database access (`@modelcontextprotocol/server-postgres`)
-- **Web Search**: Search capabilities (custom servers)
-
-All MCP tools are automatically allowed and follow the pattern: `mcp__serverName__toolName`
-
-## Advanced Configuration
-
-### Using AWS Bedrock
-Set these environment variables:
-```env
-CLAUDE_CODE_USE_BEDROCK=1
-# AWS credentials should be configured via AWS CLI or IAM roles
+```bash
+cp mcp-servers.example.json mcp-servers.json
 ```
 
-### Using Google Vertex AI
-Set these environment variables:
-```env
-CLAUDE_CODE_USE_VERTEX=1
-# Google Cloud credentials should be configured
+Configure servers in `mcp-servers.json`:
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/files"]
+    }
+  }
+}
 ```
+
+Use `mcp` to view configured servers, or `mcp reload` to reload the configuration.
+
+### Tool Approval Mode
+
+By default, the bot auto-approves all tool executions. Prefix a message with `plan` to enable interactive approval -- the bot will send Slack buttons for each tool use, allowing you to approve or deny individually.
+
+### Slash Commands
+
+The bot registers a configurable slash command (default: `/cc`):
+
+```
+/cc help me write a function to parse CSV files
+```
+
+Register the command in your Slack app manifest under `features.slash_commands`.
+
+## Claude Code Settings & Plugins
+
+The bot uses the Claude Code SDK's `settingSources` option to load settings files, so plugins and configurations from your Claude Code setup work through the Slack bot automatically.
+
+Configure which settings files to load:
+
+```env
+CLAUDE_SETTING_SOURCES=user,project
+```
+
+| Source | Path | Description |
+|--------|------|-------------|
+| `user` | `~/.claude/settings.json` | Global user settings |
+| `project` | `.claude/settings.json` | Project-level settings |
+| `local` | `.claude/settings.local.json` | Local overrides (gitignored) |
+
+## Running Multiple Instances
+
+Run multiple bot instances from the same codebase using the `ENV_FILE` environment variable:
+
+```bash
+# Default instance (uses .env)
+npm run dev
+
+# Second instance (uses .env.bot2)
+ENV_FILE=.env.bot2 npm run dev
+```
+
+Each instance needs its own Slack app credentials. Use `BOT_DISPLAY_NAME` and `SLASH_COMMAND` to differentiate instances.
+
+## Configuration
+
+### Environment Variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `SLACK_BOT_TOKEN` | Yes | - | Bot User OAuth Token (`xoxb-...`) |
+| `SLACK_APP_TOKEN` | Yes | - | App-Level Token (`xapp-...`) |
+| `SLACK_SIGNING_SECRET` | Yes | - | Slack signing secret |
+| `ANTHROPIC_API_KEY` | No | - | API key (not needed with Claude subscription) |
+| `ENV_FILE` | No | `.env` | Path to env file for multi-instance support |
+| `BASE_DIRECTORY` | No | - | Base directory for relative project paths |
+| `CLAUDE_CODE_MODEL` | No | - | Override Claude model |
+| `CLAUDE_CODE_EXECUTABLE` | No | `claude` | Path to Claude Code executable |
+| `CLAUDE_SETTING_SOURCES` | No | `user,project` | Comma-separated list of settings sources |
+| `CLAUDE_SYSTEM_PROMPT_APPEND` | No | - | Text appended to Claude's system prompt |
+| `BOT_DISPLAY_NAME` | No | `Claude Code` | Bot display name |
+| `SLASH_COMMAND` | No | `/cc` | Slash command name |
+| `CLAUDE_CODE_USE_BEDROCK` | No | - | Set to `1` for AWS Bedrock |
+| `CLAUDE_CODE_USE_VERTEX` | No | - | Set to `1` for Google Vertex AI |
+| `DEBUG` | No | `false` | Enable debug logging |
 
 ## Development
 
-### Debug Mode
-
-Enable debug logging by setting `DEBUG=true` in your `.env` file:
-```env
-DEBUG=true
+```bash
+npm run dev       # Development mode with hot reload
+npm run build     # Build TypeScript to JavaScript
+npm start         # Run compiled JavaScript
+npm run prod      # Build and run production
 ```
-
-This will show detailed logs including:
-- Incoming Slack messages
-- Claude SDK request/response details
-- Session management operations
-- Message streaming updates
 
 ### Project Structure
 ```
 src/
-├── index.ts          # Application entry point
-├── config.ts         # Configuration management
+├── index.ts                      # Application entry point
+├── config.ts                     # Configuration management
 ├── types.ts                      # TypeScript type definitions
 ├── claude-handler.ts             # Claude Code SDK integration
 ├── slack-handler.ts              # Slack event handling
 ├── working-directory-manager.ts  # Working directory management
+├── permission-mcp-server.ts      # Tool approval via Slack buttons
+├── file-handler.ts               # File upload processing
+├── todo-manager.ts               # Task list management
+├── mcp-manager.ts                # MCP server configuration
 └── logger.ts                     # Logging utility
 ```
 
-### Available Scripts
-- `npm run dev` - Start in development mode with hot reload
-- `npm run build` - Build TypeScript to JavaScript
-- `npm start` - Run the compiled JavaScript
-- `npm run prod` - Run production build
+Enable debug logging with `DEBUG=true` in your `.env` file.
+
+## Slack App Permissions
+
+### Required OAuth Scopes
+
+```
+app_mentions:read, channels:history, channels:read, groups:read, mpim:read,
+chat:write, chat:write.public, im:history, im:read, im:write,
+users:read, reactions:read, reactions:write, files:read
+```
+
+### Required Event Subscriptions
+
+- `app_mention` - When the bot is mentioned
+- `message.im` - Direct messages
+- `member_joined_channel` - When bot is added to channels
+
+Interactivity must be enabled for tool approval buttons. Socket Mode handles all event and interaction payloads.
 
 ## Troubleshooting
 
-### Bot not responding
-1. Check that the bot is running (`npm run dev`)
-2. Verify all environment variables are set correctly
-3. Ensure the bot has been invited to the channel
-4. Check Slack app permissions are configured correctly
-
-### Authentication errors
-1. Verify your Anthropic API key is valid
-2. Check Slack tokens haven't expired
-3. Ensure Socket Mode is enabled
-
-### Message formatting issues
-The bot converts Claude's markdown to Slack's formatting. Some complex formatting may not translate perfectly.
+- **Bot not responding**: Verify environment variables, ensure the bot is invited to the channel, and check that Socket Mode is enabled.
+- **Authentication errors**: Check that Slack tokens haven't expired and API keys are valid.
+- **Formatting issues**: The bot converts markdown to Slack formatting. Some complex formatting may not translate perfectly.
 
 ## Contributing
 

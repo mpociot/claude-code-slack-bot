@@ -2,7 +2,6 @@ display_information:
   name: Claude Code Bot
   description: AI-powered coding assistant using Claude Code SDK
   background_color: "#4A154B"
-  long_description: This bot integrates Claude Code SDK with Slack to provide AI-powered coding assistance directly in your workspace. It supports streaming responses, maintains conversation context, and can help with code reviews, debugging, and general programming questions.
 features:
   app_home:
     home_tab_enabled: false
@@ -16,6 +15,9 @@ oauth_config:
     bot:
       - app_mentions:read
       - channels:history
+      - channels:read
+      - groups:read
+      - mpim:read
       - chat:write
       - chat:write.public
       - im:history
@@ -31,7 +33,7 @@ settings:
       - message.im
       - member_joined_channel
   interactivity:
-    is_enabled: false
+    is_enabled: true
   org_deploy_enabled: false
   socket_mode_enabled: true
   token_rotation_enabled: false

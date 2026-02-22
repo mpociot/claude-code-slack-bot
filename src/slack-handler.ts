@@ -6,7 +6,7 @@ import { WorkingDirectoryManager } from './working-directory-manager';
 import { FileHandler, ProcessedFile } from './file-handler';
 import { TodoManager, Todo } from './todo-manager';
 import { McpManager } from './mcp-manager';
-import { permissionServer } from './permission-mcp-server';
+import { resolveApproval } from './permission-mcp-server';
 import { config } from './config';
 
 interface MessageEvent {
@@ -130,6 +130,9 @@ export class SlackHandler {
       return;
     }
 
+    // Check if this is a plan mode command (only if there's text)
+    const planModeResult = text ? this.parsePlanCommand(text) : null;
+
     // Check if this is an MCP reload command (only if there's text)
     if (text && this.isMcpReloadCommand(text)) {
       const reloaded = this.mcpManager.reloadConfiguration();
@@ -216,35 +219,39 @@ export class SlackHandler {
 
     try {
       // Prepare the prompt with file attachments
-      const finalPrompt = processedFiles.length > 0 
+      const finalPrompt = processedFiles.length > 0
         ? await this.fileHandler.formatFilePrompt(processedFiles, text || '')
         : text || '';
 
-      this.logger.info('Sending query to Claude Code SDK', { 
-        prompt: finalPrompt.substring(0, 200) + (finalPrompt.length > 200 ? '...' : ''), 
+      const isPlanMode = !!planModeResult;
+      const queryPrompt = planModeResult ? planModeResult.prompt : finalPrompt;
+
+      this.logger.info('Sending query to Claude Code SDK', {
+        prompt: queryPrompt.substring(0, 200) + (queryPrompt.length > 200 ? '...' : ''),
         sessionId: session.sessionId,
         workingDirectory,
         fileCount: processedFiles.length,
+        planMode: isPlanMode,
       });
 
       // Send initial status message
       const statusResult = await say({
-        text: '🤔 *Thinking...*',
+        text: isPlanMode ? '📋 *Planning...*' : '🤔 *Thinking...*',
         thread_ts: thread_ts || ts,
       });
       statusMessageTs = statusResult.ts;
 
       // Add thinking reaction to original message (but don't spam if already set)
-      await this.updateMessageReaction(sessionKey, '🤔');
-      
+      await this.updateMessageReaction(sessionKey, 'thinking_face');
+
       // Create Slack context for permission prompts
       const slackContext = {
         channel,
         threadTs: thread_ts,
         user
       };
-      
-      for await (const message of this.claudeHandler.streamQuery(finalPrompt, session, abortController, workingDirectory, slackContext)) {
+
+      for await (const message of this.claudeHandler.streamQuery(queryPrompt, session, abortController, workingDirectory, slackContext, isPlanMode)) {
         if (abortController.signal.aborted) break;
 
         this.logger.debug('Received message from Claude SDK', {
@@ -268,7 +275,7 @@ export class SlackHandler {
             }
 
             // Update reaction to show working
-            await this.updateMessageReaction(sessionKey, '⚙️');
+            await this.updateMessageReaction(sessionKey, 'gear');
 
             // Check for TodoWrite tool and handle it specially
             const todoTool = message.message.content?.find((part: any) => 
@@ -332,7 +339,7 @@ export class SlackHandler {
       }
 
       // Update reaction to show completion
-      await this.updateMessageReaction(sessionKey, '✅');
+      await this.updateMessageReaction(sessionKey, 'white_check_mark');
 
       this.logger.info('Completed processing message', {
         sessionKey,
@@ -357,7 +364,7 @@ export class SlackHandler {
         }
 
         // Update reaction to show error
-        await this.updateMessageReaction(sessionKey, '❌');
+        await this.updateMessageReaction(sessionKey, 'x');
         
         await say({
           text: `Error: ${error.message || 'Something went wrong'}`,
@@ -376,7 +383,7 @@ export class SlackHandler {
         }
 
         // Update reaction to show cancellation
-        await this.updateMessageReaction(sessionKey, '⏹️');
+        await this.updateMessageReaction(sessionKey, 'stop_button');
       }
 
       // Clean up temporary files in case of error too
@@ -633,14 +640,22 @@ export class SlackHandler {
 
     let emoji: string;
     if (completed === total) {
-      emoji = '✅'; // All tasks completed
+      emoji = 'white_check_mark'; // All tasks completed
     } else if (inProgress > 0) {
-      emoji = '🔄'; // Tasks in progress
+      emoji = 'arrows_counterclockwise'; // Tasks in progress
     } else {
-      emoji = '📋'; // Tasks pending
+      emoji = 'clipboard'; // Tasks pending
     }
 
     await this.updateMessageReaction(sessionKey, emoji);
+  }
+
+  private parsePlanCommand(text: string): { prompt: string } | null {
+    const match = text.match(/^\/?plan\s+(.+)/is);
+    if (match) {
+      return { prompt: match[1].trim() };
+    }
+    return null;
   }
 
   private isMcpInfoCommand(text: string): boolean {
@@ -673,7 +688,7 @@ export class SlackHandler {
 
       const channelName = (channelInfo.channel as any)?.name || 'this channel';
       
-      let welcomeMessage = `👋 Hi! I'm Claude Code, your AI coding assistant.\n\n`;
+      let welcomeMessage = `👋 Hi! I'm ${config.botDisplayName}, your AI coding assistant.\n\n`;
       welcomeMessage += `To get started, I need to know the default working directory for #${channelName}.\n\n`;
       
       if (config.baseDirectory) {
@@ -755,8 +770,8 @@ export class SlackHandler {
       const approvalId = (body as any).actions[0].value;
       this.logger.info('Tool approval granted', { approvalId });
       
-      permissionServer.resolveApproval(approvalId, true);
-      
+      resolveApproval(approvalId, true);
+
       await respond({
         response_type: 'ephemeral',
         text: '✅ Tool execution approved'
@@ -769,12 +784,39 @@ export class SlackHandler {
       const approvalId = (body as any).actions[0].value;
       this.logger.info('Tool approval denied', { approvalId });
       
-      permissionServer.resolveApproval(approvalId, false);
-      
+      resolveApproval(approvalId, false);
+
       await respond({
         response_type: 'ephemeral',
         text: '❌ Tool execution denied'
       });
+    });
+
+    // Handle slash command (e.g. "/cc ultrapilot 할일앱 만들어", configurable via SLASH_COMMAND env)
+    this.app.command(config.slashCommand, async ({ command, ack }) => {
+      await ack();
+      const text = command.text.trim();
+      if (!text) return;
+
+      this.logger.info(`Handling ${config.slashCommand} slash command`, { text: text.substring(0, 100), user: command.user_id, channel: command.channel_id });
+
+      const say = async (msg: any) => {
+        const payload: any = {
+          channel: command.channel_id,
+          ...(typeof msg === 'string' ? { text: msg } : msg),
+        };
+        return this.app.client.chat.postMessage(payload);
+      };
+
+      await this.handleMessage(
+        {
+          user: command.user_id,
+          channel: command.channel_id,
+          ts: Date.now().toString(),
+          text,
+        } as MessageEvent,
+        say,
+      );
     });
 
     // Cleanup inactive sessions periodically
