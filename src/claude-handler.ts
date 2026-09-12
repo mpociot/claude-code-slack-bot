@@ -1,4 +1,5 @@
 import { query, type SDKMessage } from '@anthropic-ai/claude-code';
+import * as path from 'path';
 import { ConversationSession } from './types';
 import { Logger } from './logger';
 import { McpManager, McpServerConfig } from './mcp-manager';
@@ -62,7 +63,7 @@ export class ClaudeHandler {
       const permissionServer = {
         'permission-prompt': {
           command: 'npx',
-          args: ['tsx', '/Users/marcelpociot/Experiments/claude-code-slack/src/permission-mcp-server.ts'],
+          args: ['tsx', path.join(__dirname, 'permission-mcp-server.ts')],
           env: {
             SLACK_BOT_TOKEN: process.env.SLACK_BOT_TOKEN,
             SLACK_CONTEXT: JSON.stringify(slackContext)
@@ -107,9 +108,9 @@ export class ClaudeHandler {
     this.logger.debug('Claude query options', options);
 
     try {
+      options.abortController = abortController || new AbortController();
       for await (const message of query({
         prompt,
-        abortController: abortController || new AbortController(),
         options,
       })) {
         if (message.type === 'system' && message.subtype === 'init') {
